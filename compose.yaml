@@ -1,10 +1,24 @@
-# Docker Compose runs ONLY PostgreSQL. The API runs on your machine in a virtualenv.
-# Values come from the .env file in this directory (copy .env.example to .env first).
+
+# Docker Compose runs the API and PostgreSQL.
+# The API can also run locally in a virtualenv.
+# Values come from .env (copy .env.example to .env first).
 
 name: support-ticket-api
 
 services:
-  # Development database. Data survives restarts because it lives in a named volume.
+  # API container. Migrations are run separately before starting it.
+  api:
+    build: .
+    image: support-ticket-api:dev
+    environment:
+      DATABASE_URL: ${DOCKER_DATABASE_URL:?Set DOCKER_DATABASE_URL in .env}
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Development database. Data survives restarts in a named volume.
   postgres:
     image: postgres:17
     restart: unless-stopped
@@ -13,22 +27,18 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env first}
       POSTGRES_DB: ${POSTGRES_DB:?Copy .env.example to .env first}
     ports:
-      # 127.0.0.1 = reachable only from this computer, never from your network.
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_dev_data:/var/lib/postgresql/data
     healthcheck:
-      # $$ stops Compose from substituting; the container's own environment is used.
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 10
       start_period: 10s
 
-  # Isolated test database. Only starts when you ask for it by name:
-  #   docker compose up -d --wait postgres-test
-  # Separate credentials, database name and port, and NO volume: its data lives in
-  # memory (tmpfs) and disappears when the container is removed.
+  # Isolated test database.
+  # Start explicitly with: docker compose --profile test up -d --wait postgres-test
   postgres-test:
     image: postgres:17
     profiles: ["test"]

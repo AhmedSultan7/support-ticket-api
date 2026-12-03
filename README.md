@@ -1,145 +1,169 @@
 # Support Ticket API
 
-A simple REST API for creating and managing support tickets. Built with FastAPI and PostgreSQL as the first step in a larger DevOps practice project.
+A small REST API for creating and retrieving support tickets. I built it as a hands-on project to practise the tools and workflows used in DevOps.
 
-## Tech Stack
+The API is built with FastAPI and stores tickets in PostgreSQL. You can run it locally with a Python virtual environment or run the API and database together with Docker Compose.
 
-- **Python 3.12** – Application
-- **FastAPI** – REST API
-- **PostgreSQL 17** – Database
-- **SQLAlchemy 2** – ORM
-- **Alembic** – Database migrations
-- **Pydantic** – Data validation and settings
-- **Docker Compose** – Local PostgreSQL environment
-- **Pytest** – Testing
+## Tech stack
 
-## Features
+- Python 3.12 and FastAPI
+- PostgreSQL 17
+- SQLAlchemy and Psycopg 3
+- Alembic for database migrations
+- pytest for tests
+- Docker and Docker Compose
 
-- Create support tickets
-- Retrieve a ticket by ID
-- List tickets with pagination
-- Validate incoming data
-- Store tickets persistently in PostgreSQL
-- Database health and application liveness checks
-- Database constraints to prevent invalid data
-- Automated tests using a separate PostgreSQL test database
-
-## API Endpoints
+## What it does
 
 | Method | Endpoint | Description |
-|---|---|---|
+| --- | --- | --- |
 | POST | `/tickets` | Create a ticket |
-| GET | `/tickets` | List all tickets |
-| GET | `/tickets/{id}` | Retrieve a ticket |
-| GET | `/health/live` | Application health check |
-| GET | `/health/ready` | Database connectivity check |
-| GET | `/docs` | Swagger API documentation |
+| GET | `/tickets/{id}` | Get a ticket by ID |
+| GET | `/tickets` | List tickets |
+| GET | `/health/live` | Check that the API is running |
+| GET | `/health/ready` | Check that the API can reach PostgreSQL |
+| GET | `/docs` | Open the interactive API documentation |
 
-## Getting Started
+Tickets have a title, description, status, and creation timestamp. New tickets are created with `open` status. The API validates incoming data, and PostgreSQL also enforces the ticket field constraints.
 
-### Prerequisites
+## Run it with Docker Compose
 
-- Python 3.12
-- Docker
-- Docker Compose v2
+You need Docker and Docker Compose v2. Run all commands from the repository root.
 
-### 1. Clone the repository
-
-```bash
-git clone <repository-url>
-cd <project-directory>
-```
-
-### 2. Set up the environment
-
-```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements-dev.txt
-```
-
-### 3. Configure environment variables
+First, create your local environment file:
 
 ```bash
 cp .env.example .env
 ```
 
-The default configuration is suitable for local development.
+If you already have a `.env` file, keep it and add any missing values from `.env.example`. The example credentials are for local development only.
 
-### 4. Start PostgreSQL
+The database addresses differ depending on where the API runs:
 
-```bash
-docker compose up -d --wait postgres
-```
+- Local Python uses `DATABASE_URL`, pointing to `127.0.0.1:5434`.
+- Compose passes `DOCKER_DATABASE_URL`, pointing to `postgres:5432`, into the API container as `DATABASE_URL`.
+- Both connect to the same development database.
+- Tests use a separate database on host port `5433`.
 
-### 5. Apply database migrations
-
-```bash
-alembic upgrade head
-```
-
-### 6. Start the API
+Build the API image, start PostgreSQL, apply the migrations, and start the API:
 
 ```bash
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+docker compose config --quiet &&
+docker compose build api &&
+docker compose up -d --wait postgres &&
+docker compose run --rm api alembic upgrade head &&
+docker compose up -d api
 ```
 
-The API will be available at:
-
-- API: http://127.0.0.1:8000
-- Swagger UI: http://127.0.0.1:8000/docs
-
-## Running Tests
-
-The test suite uses a separate PostgreSQL database to avoid affecting development data.
+Check that the services are running:
 
 ```bash
-docker compose up -d --wait postgres-test
-python -m pytest
+docker compose ps
+curl -i http://127.0.0.1:8000/health/ready
 ```
 
-## Project Structure
+Expected readiness response: `200 OK` with `{"status":"ready"}`.
 
-```text
-app/
-├── main.py
-├── config.py
-├── database.py
-├── models.py
-├── schemas.py
-└── routes/
-    ├── tickets.py
-    └── health.py
+Open the API docs at http://127.0.0.1:8000/docs.
 
-alembic/
-├── env.py
-└── versions/
+## Try an endpoint
 
-tests/
-compose.yaml
-.env.example
-requirements.txt
-requirements-dev.txt
+Create a ticket:
+
+```bash
+curl -i -X POST http://127.0.0.1:8000/tickets \
+  -H "Content-Type: application/json" \
+  -d '{
+    "title": "Cannot access dashboard",
+    "description": "The dashboard returns an error after signing in."
+  }'
 ```
 
-## Current Scope
+The response includes the new ticket's ID. Use that ID to retrieve it. The example below assumes the ID is `1`; replace it with the ID returned when you create a ticket:
 
-This is the first milestone of a larger DevOps project.
+```bash
+curl -i http://127.0.0.1:8000/tickets/1
+```
 
-The focus so far is building a working API, integrating PostgreSQL, managing database migrations, and writing automated tests.
+List tickets:
 
-Future milestones will introduce:
+```bash
+curl -i "http://127.0.0.1:8000/tickets?limit=5&offset=0"
+```
 
-- Dockerizing the application
-- CI/CD with Jenkins
-- Kubernetes deployment
-- Helm charts
-- Monitoring and observability
+## Run it locally
 
-## Security
+You need Python 3.12 to run the API outside Docker. PostgreSQL still needs to be running; you can use the Compose PostgreSQL service.
 
-This project is intended for local development and learning.
+Create and activate a virtual environment, then install the dependencies:
 
-- No authentication is implemented.
-- Do not expose the API publicly.
-- Use proper secrets management and production credentials before deploying to a real environment.
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-dev.txt
+```
+
+Ensure your `.env` file is configured as described above.
+
+Start PostgreSQL and apply the migrations:
+
+```bash
+docker compose up -d --wait postgres &&
+python -m alembic upgrade head
+```
+
+Stop the containerized API first if it is running, because both workflows use port 8000:
+
+```bash
+docker compose stop api
+```
+
+Start the local API:
+
+```bash
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+Stop it with `Ctrl+C`.
+
+## Run the tests
+
+The tests use a separate PostgreSQL database rather than the development database or SQLite. The test database is configured separately in `.env` and uses temporary storage.
+
+After setting up the virtualenv and installing the development dependencies, start the test database and run the suite:
+
+```bash
+source .venv/bin/activate
+docker compose --profile test up -d --wait postgres-test
+python -m pytest -q
+```
+
+The tests require `TEST_DATABASE_URL`, check that the database name ends in `_test`, and reject a connection matching the development database's host, port, and name. Cleanup targets only the test database.
+
+Stop the test database when you're done:
+
+```bash
+docker compose stop postgres-test
+```
+
+Its temporary data is lost when the test container stops or restarts.
+
+The test suite had **59 passing tests** during the Milestone 2 verification.
+
+## A few implementation details
+
+- Database tables are managed with Alembic migrations; the API does not create them automatically at startup.
+- The development database stores its data in a named Docker volume, so its data survives container restarts.
+- The test database is separate and uses temporary storage.
+- The API container runs as a non-root user.
+- The liveness endpoint does not depend on PostgreSQL. The readiness endpoint checks the database connection.
+
+During Milestone 2 verification, a ticket survived API and PostgreSQL container restarts. When PostgreSQL was stopped, readiness returned `503` while liveness remained `200`. Readiness and ticket retrieval recovered after PostgreSQL started again, without restarting the API.
+
+> **Data warning:** Do not use `docker compose down -v` unless you intend to delete the development database volume and all its tickets.
+
+## Current scope
+
+This is a learning project, not a production-ready support system. It does not include authentication, a frontend, ticket update or delete endpoints, CI/CD, or cloud deployment yet. Those are possible next steps as the project develops.
+
+The API and PostgreSQL ports are bound to localhost in the Compose setup. Do not expose this version publicly or use it to store real customer information. Keep your actual `.env` file out of Git.
