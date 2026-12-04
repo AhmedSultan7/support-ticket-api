@@ -4,10 +4,7 @@ pipeline {
     options {
         timestamps()
         timeout(time: 15, unit: 'MINUTES')
-    }
-
-    triggers {
-        githubPush()
+        disableConcurrentBuilds()
     }
 
     environment {
@@ -73,12 +70,7 @@ pipeline {
         }
 
         stage('Push Image') {
-            when {
-                anyOf {
-                    branch 'main'                                   // Multibranch Pipeline
-                    expression { env.GIT_BRANCH == 'origin/main' }  // plain Pipeline
-                }
-            }
+            when { branch 'main' }
             steps {
                 withCredentials([usernamePassword(
                     credentialsId: '92d34f85-9897-43b2-84db-b568e707306c',
