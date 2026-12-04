@@ -5,6 +5,10 @@ pipeline {
         timestamps()
         timeout(time: 15, unit: 'MINUTES')
     }
+    
+    triggers {
+        githubPush()
+    }
 
     environment {
         DB_CONTAINER      = "ci-postgres-${BUILD_NUMBER}"
