@@ -6,9 +6,15 @@ pipeline {
         timeout(time: 15, unit: 'MINUTES')
     }
 
+    triggers {
+        githubPush()
+    }
+
     environment {
-        DB_CONTAINER = "ci-postgres-${BUILD_NUMBER}"
+        DB_CONTAINER      = "ci-postgres-${BUILD_NUMBER}"
         TEST_DATABASE_URL = 'postgresql+psycopg://ci_user:ci_only_password@127.0.0.1:55433/tickets_test'
+        IMAGE             = 'soltanahmed1960/support-ticket-api'
+        TAG               = "${env.GIT_COMMIT.take(7)}"
     }
 
     stages {
@@ -62,7 +68,29 @@ pipeline {
 
         stage('Build Docker image') {
             steps {
-                sh 'docker build -t support-ticket-api:${BUILD_NUMBER} .'
+                sh 'docker build -t $IMAGE:$TAG -t $IMAGE:latest .'
+            }
+        }
+
+        stage('Push Image') {
+            when {
+                anyOf {
+                    branch 'main'                                   // Multibranch Pipeline
+                    expression { env.GIT_BRANCH == 'origin/main' }  // plain Pipeline
+                }
+            }
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: '92d34f85-9897-43b2-84db-b568e707306c',
+                    usernameVariable: 'DOCKER_USER',
+                    passwordVariable: 'DOCKER_PASS')]) {
+                    sh '''
+                        echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin
+                        docker push $IMAGE:$TAG
+                        docker push $IMAGE:latest
+                        docker logout
+                    '''
+                }
             }
         }
     }
