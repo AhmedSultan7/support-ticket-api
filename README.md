@@ -1,8 +1,8 @@
 # Support Ticket API
 
-A small REST API for creating and retrieving support tickets. I built it as a hands-on project to practise the tools and workflows used in DevOps.
+A small REST API for creating and retrieving support tickets. I built it as a hands-on project to practise the tools and workflows used in DevOps: containers, CI/CD, and Kubernetes deployment with Helm.
 
-The API is built with FastAPI and stores tickets in PostgreSQL. You can run it locally with a Python virtual environment or run the API and database together with Docker Compose.
+The API is built with FastAPI and stores tickets in PostgreSQL. You can run it locally with a Python virtual environment, run the API and database together with Docker Compose, or deploy it to Kubernetes with the Helm chart.
 
 ## Tech stack
 
@@ -12,6 +12,9 @@ The API is built with FastAPI and stores tickets in PostgreSQL. You can run it l
 - Alembic for database migrations
 - pytest for tests
 - Docker and Docker Compose
+- Jenkins (multibranch pipeline) for CI/CD
+- Docker Hub as the container registry
+- Kubernetes (tested on kind) and Helm
 
 ## What it does
 
@@ -25,6 +28,18 @@ The API is built with FastAPI and stores tickets in PostgreSQL. You can run it l
 | GET | `/docs` | Open the interactive API documentation |
 
 Tickets have a title, description, status, and creation timestamp. New tickets are created with `open` status. The API validates incoming data, and PostgreSQL also enforces the ticket field constraints.
+
+## Project layout
+
+```text
+app/                 FastAPI application (routes, models, settings)
+alembic/             Database migrations
+tests/               pytest suite
+helm/                Helm chart for Kubernetes
+Dockerfile           API image
+compose.yaml         Local API, development database, and test database
+Jenkinsfile          CI/CD pipeline
+```
 
 ## Run it with Docker Compose
 
@@ -150,6 +165,58 @@ Its temporary data is lost when the test container stops or restarts.
 
 The test suite had **59 passing tests** during the Milestone 2 verification.
 
+## CI/CD with Jenkins
+
+A Jenkins multibranch pipeline (defined in the `Jenkinsfile`) runs on every push to the repository. A GitHub webhook triggers the builds.
+
+On every branch the pipeline:
+
+1. Starts a temporary PostgreSQL container.
+2. Runs the test suite against it.
+3. Builds the Docker image.
+
+On `main` only, it also pushes the image to Docker Hub as `soltanahmed1960/support-ticket-api`, tagged with the short git SHA and `latest`. The registry credentials are stored in Jenkins, not in the repository.
+
+## Deploy to Kubernetes with Helm
+
+The chart in `helm/` deploys:
+
+- the API as a Deployment and Service, with liveness (`/health/live`) and readiness (`/health/ready`) probes
+- an optional PostgreSQL 17 StatefulSet with a persistent volume
+- a Secret holding `DATABASE_URL`, or a reference to an existing Secret
+- a migration Job that runs `alembic upgrade head` after every install and upgrade
+
+I tested it on a local kind cluster, including install, upgrade, and rollback:
+
+```bash
+kind create cluster --name tickets
+helm upgrade --install tickets ./helm --set postgres.auth.password=<password>
+kubectl get pods
+kubectl port-forward svc/tickets-support-ticket-api 9000:80
+curl http://127.0.0.1:9000/health/ready
+```
+
+Open http://127.0.0.1:9000/docs to try the API. Use any free local port; Jenkins and local development often occupy 8000 and 8080.
+
+Useful chart options:
+
+| Value | Purpose |
+| --- | --- |
+| `image.tag` | Image tag to deploy (use a git SHA for real deployments) |
+| `replicaCount` | Number of API replicas |
+| `postgres.enabled` | Set to `false` to use an external database |
+| `database.existingSecret` | Name of a Secret with a `DATABASE_URL` key, so no password is stored in Helm values |
+| `database.url` | Database URL when `postgres.enabled=false` and no existing Secret is used |
+
+The application requires `DATABASE_URL` to start with `postgresql+psycopg://`; the chart builds it that way by default.
+
+Remove the release and its database volume when you are finished:
+
+```bash
+helm uninstall tickets
+kubectl delete pvc data-tickets-support-ticket-api-postgres-0
+```
+
 ## A few implementation details
 
 - Database tables are managed with Alembic migrations; the API does not create them automatically at startup.
@@ -164,7 +231,6 @@ During Milestone 2 verification, a ticket survived API and PostgreSQL container 
 
 ## Current scope
 
-This is a learning project, not a production-ready support system. It does not include authentication, a frontend, ticket update or delete endpoints, CI/CD, or cloud deployment yet. Those are possible next steps as the project develops.
+This is a learning project, not a production-ready support system. It does not include authentication, a frontend, or ticket update and delete endpoints. Monitoring, GitOps deployment with Argo CD, and infrastructure as code with Terraform and Ansible are planned next steps.
 
 The API and PostgreSQL ports are bound to localhost in the Compose setup. Do not expose this version publicly or use it to store real customer information. Keep your actual `.env` file out of Git.
-# webhook test
