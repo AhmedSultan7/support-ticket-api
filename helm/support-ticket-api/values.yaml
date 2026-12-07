@@ -22,7 +22,7 @@ database:
 postgres:
   enabled: true
   image: postgres:17
-  urlScheme: postgresql   # change to e.g. postgresql+psycopg2 if your SQLAlchemy URL needs it
+  urlScheme: postgresql+psycopg   # the app requires this driver prefix
   auth:
     username: ticket_user
     password: change-me   # override: --set postgres.auth.password=...
@@ -33,7 +33,8 @@ postgres:
   resources: {}
 
 probes:
-  path: /health           # adjust to the route in routes/health.py
+  livenessPath: /health/live
+  readinessPath: /health/ready
   initialDelaySeconds: 5
   periodSeconds: 10
 
