@@ -1,0 +1,30 @@
+{{- if .Values.migration.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "stapi.fullname" . }}-migrate
+  labels:
+    {{- include "stapi.labels" . | nindent 4 }}
+  annotations:
+    # post-* because the DB and Secret are part of this release and must exist first
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "0"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 10          # retries cover Postgres still starting up
+  template:
+    metadata:
+      labels:
+        {{- include "stapi.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: migrate
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: migrate
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: {{ toJson .Values.migration.command }}
+          envFrom:
+            - secretRef:
+                name: {{ include "stapi.dbSecretName" . }}
+{{- end }}

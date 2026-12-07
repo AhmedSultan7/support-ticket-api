@@ -1,0 +1,8 @@
+Support Ticket API deployed as release "{{ .Release.Name }}".
+
+Reach it locally:
+  kubectl port-forward svc/{{ include "stapi.fullname" . }} 8000:{{ .Values.service.port }}
+  curl http://localhost:8000{{ .Values.probes.path }}
+
+Check migrations:
+  kubectl get jobs -l app.kubernetes.io/instance={{ .Release.Name }}
