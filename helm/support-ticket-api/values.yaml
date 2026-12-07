@@ -1,0 +1,52 @@
+replicaCount: 1
+
+image:
+  repository: soltanahmed1960/support-ticket-api
+  # Jenkins pushes the short git SHA and "latest". Pin a SHA for real deploys.
+  tag: latest
+  pullPolicy: IfNotPresent
+
+nameOverride: ""
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8000        # port uvicorn listens on inside the container
+
+# The app fails fast without DATABASE_URL, so it always comes from a Secret.
+database:
+  existingSecret: ""      # Secret that already has a DATABASE_URL key (use this with Argo CD/Sealed Secrets)
+  url: ""                 # used only when postgres.enabled=false and no existingSecret
+
+# In-cluster PostgreSQL 17 (StatefulSet). Disable to use an external database.
+postgres:
+  enabled: true
+  image: postgres:17
+  urlScheme: postgresql+psycopg   # the app requires this driver prefix
+  auth:
+    username: ticket_user
+    password: change-me   # override: --set postgres.auth.password=...
+    database: tickets
+  persistence:
+    size: 1Gi
+    storageClass: ""
+  resources: {}
+
+probes:
+  livenessPath: /health/live
+  readinessPath: /health/ready
+  initialDelaySeconds: 5
+  periodSeconds: 10
+
+# Runs `alembic upgrade head` after install/upgrade
+migration:
+  enabled: true
+  command: ["alembic", "upgrade", "head"]
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
